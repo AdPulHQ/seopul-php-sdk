@@ -1,0 +1,51 @@
+{
+  "name": "seopul/php-sdk",
+  "description": "Official zero-dependency SEOPul PHP SDK for Auto Guest Post, Textlinks, and Webhooks (PHP 8.0+, Composer and standalone ZIP).",
+  "type": "library",
+  "license": "MIT",
+  "homepage": "https://docs.seopul.com/publisher/domain-integration",
+  "keywords": [
+    "seopul",
+    "sdk",
+    "php",
+    "guest-post",
+    "textlink",
+    "webhook",
+    "seo"
+  ],
+  "authors": [
+    {
+      "name": "SEOPul",
+      "email": "support@seopul.com",
+      "homepage": "https://seopul.com"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/AdPulHQ/seopul-php-sdk/issues",
+    "source": "https://github.com/AdPulHQ/seopul-php-sdk",
+    "docs": "https://docs.seopul.com/publisher/domain-integration"
+  },
+  "require": {
+    "php": "^8.0",
+    "ext-curl": "*",
+    "ext-json": "*"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^10.5|^11.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Seopul\\PhpSdk\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Seopul\\PhpSdk\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

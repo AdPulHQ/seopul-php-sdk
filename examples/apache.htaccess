@@ -1,0 +1,2 @@
+RewriteEngine On
+RewriteRule ^gposts(/.*)?$ /seopul-php-sdk/seopul-gpost.php [L,QSA]

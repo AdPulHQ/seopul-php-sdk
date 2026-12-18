@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.0', '8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, json
+          coverage: none
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: PHP syntax lint
+        run: |
+          find src tests config.php seopul-gpost.php textlink.php webhook.php -name '*.php' -print0 2>/dev/null \
+            | xargs -0 -n1 php -l
+
+      - name: Install dev dependencies and run PHPUnit
+        run: |
+          if [ "${{ matrix.php }}" = "8.0" ]; then
+            composer require --dev --no-update "phpunit/phpunit:^9.6"
+          fi
+          composer update --prefer-dist --no-interaction --no-progress
+          vendor/bin/phpunit
+
+      - name: Run contract mock unit tests
+        run: node --test tests/contract/mock-seopul-api.test.mjs
+
+      - name: Run HTTP contract conformance suite
+        run: |
+          set -euo pipefail
+          DOMAIN_KEY="ci-php-domain-key-12345"
+          WEBHOOK_TOKEN="ci-php-webhook-token-1234567890ab"
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+
+          node tests/contract/mock-seopul-api.mjs --port 18787 --domain-key "$DOMAIN_KEY" &
+          MOCK_PID=$!
+
+          SEOPUL_DOMAIN_KEY="$DOMAIN_KEY" \
+          SEOPUL_PREFIX_PATH="/gposts" \
+          SEOPUL_API_BASE_URL="http://127.0.0.1:18787" \
+          SEOPUL_CACHE_TTL="60" \
+          SEOPUL_WEBHOOK_TOKEN="$WEBHOOK_TOKEN" \
+            php -S 127.0.0.1:18081 seopul-gpost.php &
+          PHP_PID=$!
+
+          trap 'kill $PHP_PID $MOCK_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18787/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.2
+          done
+          sleep 0.5
+
+          node tests/contract/run-contract.mjs \
+            --target http://127.0.0.1:18081 \
+            --prefix /gposts \
+            --domain-key "$DOMAIN_KEY" \
+            --platform php \
+            --version "$VERSION" \
+            --api-base-url http://127.0.0.1:18787 \
+            --webhook-token "$WEBHOOK_TOKEN"

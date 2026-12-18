@@ -1,0 +1,69 @@
+name: Release ZIP
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.3.0); defaults to VERSION file'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: curl, json
+          coverage: none
+
+      - name: Resolve release version
+        id: rel
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${{ inputs.version }}"
+            if [ -z "$VERSION" ]; then
+              VERSION="$(tr -d '[:space:]' < VERSION)"
+            fi
+            VERSION="${VERSION#v}"
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify PHP syntax and tests
+        run: |
+          find src tests config.php seopul-gpost.php textlink.php webhook.php -name '*.php' -print0 2>/dev/null \
+            | xargs -0 -n1 php -l
+          composer update --prefer-dist --no-interaction --no-progress
+          vendor/bin/phpunit
+
+      - name: Build release ZIP and verify checksums
+        run: |
+          bash scripts/package-zip.sh --version "${{ steps.rel.outputs.version }}"
+          (cd release && sha256sum -c SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: SEOPul PHP SDK ${{ steps.rel.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release/seopul-php-sdk-v${{ steps.rel.outputs.version }}.zip
+            release/seopul-php-sdk-latest.zip
+            release/SHA256SUMS.txt
